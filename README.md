@@ -18,6 +18,9 @@ wc := warble.New(
     "myapp",                       // project slug (must match warble config)
     os.Getenv("WARBLE_INGEST_KEY"),// project ingest_key
 )
+// Tag every error with which deployment reported it — shown as the "Source"
+// column on the dashboard so you can tell one server/domain from another.
+wc.SetServer("test.myapp.com")
 ```
 
 ## Gin middleware (copy-paste)

@@ -32,6 +32,11 @@ type Client struct {
 	key      string
 	http     *http.Client
 
+	// server identifies which deployment/host reported the error (e.g.
+	// "test.diciai.com"). Sent on every event so the dashboard can show a
+	// "source" column; without it every project's errors look host-less.
+	server string
+
 	// Client-side throttle: collapse a storm of the same error at the source so a
 	// bad deploy loop can't hammer the ingest endpoint. The server groups anyway;
 	// this just avoids the network flood.
@@ -59,6 +64,11 @@ func New(baseURL, project, ingestKey string) *Client {
 // SetThrottle overrides the per-fingerprint suppression window (0 disables).
 func (c *Client) SetThrottle(d time.Duration) { c.window = d }
 
+// SetServer tags every reported event with a source label — the domain or host
+// of the deployment reporting it (e.g. "test.diciai.com"). The dashboard shows
+// this as a "source" column so you can tell which server an error came from.
+func (c *Client) SetServer(name string) { c.server = name }
+
 // event is the ingest wire shape (matches warble's /api/error handler).
 type event struct {
 	Kind        string `json:"kind"`
@@ -66,6 +76,7 @@ type event struct {
 	Stack       string `json:"stack,omitempty"`
 	Level       string `json:"level"`
 	Fingerprint string `json:"fingerprint,omitempty"`
+	Server      string `json:"server,omitempty"`
 	Context     Ctx    `json:"context,omitempty"`
 }
 
@@ -145,6 +156,9 @@ func (c *Client) Recover() {
 func (c *Client) capture(e event) {
 	if e.Level == "" {
 		e.Level = "error"
+	}
+	if e.Server == "" {
+		e.Server = c.server
 	}
 	if c.window > 0 && e.Fingerprint != "" && !c.allow(e.Fingerprint) {
 		return

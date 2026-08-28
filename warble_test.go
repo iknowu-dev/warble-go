@@ -56,6 +56,31 @@ func TestCaptureThrottleAndPayload(t *testing.T) {
 	}
 }
 
+// TestServerLabelSent: SetServer tags every event with the source label so the
+// dashboard can show which deployment reported it.
+func TestServerLabelSent(t *testing.T) {
+	got := make(chan event, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e event
+		json.NewDecoder(r.Body).Decode(&e)
+		got <- e
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+
+	c := New(srv.URL, "diciai", "k123")
+	c.SetServer("test.diciai.com")
+	c.CaptureError(errors.New("boom"), nil)
+	select {
+	case e := <-got:
+		if e.Server != "test.diciai.com" {
+			t.Fatalf("want server label on event, got %q", e.Server)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("no event delivered")
+	}
+}
+
 // TestPanicFingerprintByOrigin: two panics recovered through the SAME helper must
 // get DIFFERENT fingerprints, because they originate at different lines. This is
 // the central-middleware collapse fix.
