@@ -14,8 +14,8 @@ import "github.com/iknowu-dev/warble-go"
 
 ```go
 wc := warble.New(
-    "https://feedback.diciai.com", // warble base URL
-    "diciai",                      // project slug (must match warble config)
+    "https://feedback.example.com", // warble base URL
+    "myapp",                       // project slug (must match warble config)
     os.Getenv("WARBLE_INGEST_KEY"),// project ingest_key
 )
 ```
@@ -78,4 +78,4 @@ go func() {
 Events with the same fingerprint (error type + failing file:line) group into one
 **issue**: count + first/last-seen roll up, raw events roll off after 7 days. A new
 or reopened issue fires one Mattermost alert. View issues in the **Lookout**
-console at `<baseURL>/lookout?project=diciai` or via the `list_errors` MCP tool.
+console at `<baseURL>/lookout?project=myapp` or via the `list_errors` MCP tool.

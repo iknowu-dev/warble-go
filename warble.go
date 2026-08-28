@@ -4,7 +4,7 @@
 //
 // Usage:
 //
-//	wc := warble.New("https://feedback.diciai.com", "diciai", os.Getenv("WARBLE_KEY"))
+//	wc := warble.New("https://feedback.example.com", "myapp", os.Getenv("WARBLE_KEY"))
 //	defer wc.Recover()               // catch a panic in this goroutine
 //	wc.CaptureError(err, warble.Ctx{"path": "/api/x"}) // manual capture
 package warble
