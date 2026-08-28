@@ -55,3 +55,47 @@ func TestCaptureThrottleAndPayload(t *testing.T) {
 		t.Fatalf("nil error should not post, got %d", n)
 	}
 }
+
+// TestPanicFingerprintByOrigin: two panics recovered through the SAME helper must
+// get DIFFERENT fingerprints, because they originate at different lines. This is
+// the central-middleware collapse fix.
+func TestPanicFingerprintByOrigin(t *testing.T) {
+	got := make(chan event, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var e event
+		json.NewDecoder(r.Body).Decode(&e)
+		got <- e
+		w.WriteHeader(http.StatusCreated)
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "myapp", "k123")
+
+	// Both recovered by the same deferred func (the "middleware"), yet panic at
+	// distinct source lines.
+	report := func(f func()) {
+		defer func() {
+			if rec := recover(); rec != nil {
+				c.CapturePanic(rec, nil)
+			}
+		}()
+		f()
+	}
+	report(func() { panic("alpha") })
+	report(func() { panic("beta") })
+
+	fps := map[string]bool{}
+	for i := 0; i < 2; i++ {
+		select {
+		case e := <-got:
+			if e.Kind != "panic" || e.Level != "fatal" {
+				t.Fatalf("bad panic event: %+v", e)
+			}
+			fps[e.Fingerprint] = true
+		case <-time.After(2 * time.Second):
+			t.Fatal("panic event not delivered")
+		}
+	}
+	if len(fps) != 2 {
+		t.Fatalf("want 2 distinct panic fingerprints (grouped by origin), got %d: %v", len(fps), fps)
+	}
+}

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"net/http"
 	"runtime"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"time"
@@ -90,14 +91,41 @@ func (c *Client) CapturePanic(recovered any, ctx Ctx) {
 		return
 	}
 	msg := fmt.Sprint(recovered)
+	// debug.Stack(), taken here inside the recovering deferred func, still contains
+	// the panicking goroutine's frames — so we fingerprint on the true panic origin,
+	// not the recover site. Without this, a central middleware collapses every panic
+	// into one issue (they all share the middleware's recover line). Falls back to
+	// the caller frame if the stack can't be parsed.
+	stack := string(debug.Stack())
+	origin := panicOrigin(stack)
+	if origin == "" {
+		origin = topFrame(4)
+	}
 	c.capture(event{
 		Kind:        "panic",
 		Message:     msg,
-		Stack:       callerStack(4),
+		Stack:       stack,
 		Level:       "fatal",
-		Fingerprint: "panic|" + topFrame(4),
+		Fingerprint: "panic|" + origin,
 		Context:     ctx,
 	})
+}
+
+// panicOrigin extracts "file:line" of the frame where a panic originated, by
+// parsing debug.Stack(): the first frame after the runtime panic marker. Returns
+// "" if the stack doesn't match the expected shape (caller then falls back).
+func panicOrigin(stack string) string {
+	lines := strings.Split(stack, "\n")
+	for i := 0; i+3 < len(lines); i++ {
+		if strings.HasPrefix(strings.TrimSpace(lines[i]), "panic(") &&
+			strings.Contains(lines[i+1], "/runtime/panic.go") {
+			fields := strings.Fields(strings.TrimSpace(lines[i+3]))
+			if len(fields) > 0 {
+				return fields[0]
+			}
+		}
+	}
+	return ""
 }
 
 // Capture is the escape hatch for a fully-specified event (custom kind/level).
